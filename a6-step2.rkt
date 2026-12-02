@@ -110,6 +110,15 @@
 ;; {fun {x} body} ≡ {fixFun f0 {x} body} where f0 does not occur free in body
 ;; {with {x named} body} ≡ {{fun {x} body} named}
 
+(define-type Continuation
+  [empty-kont]
+  [add-k-left (k0 Continuation?) (r KRA?) (env Env?)]
+  [add-k-right (k0 Continuation?) (lv Value?)]
+  [nought-k (k0 Continuation?)]
+  [ifb-k (k0 Continuation?) (c KRA?) (a KRA?) (env Env?)]
+  [app-k-rator (k0 Continuation?) (rand KRA?) (env Env?)]
+  [app-k-rand (k0 Continuation?) (vrator Value?)]) 
+
 ;; Syntactic sugars
 (define (andB expr1 expr2)
   (ifB expr1 (ifB expr2 (bool #t) (bool #f)) (bool #f)))
