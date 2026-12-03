@@ -316,61 +316,69 @@
 (define (id/kra x env)
   (lookup-env env x))
 
-;; Value Value Kont -> Value
-;; produce the result of applying v1 to v2, then passing into Kont k
+;; TrampolineResult is one of:
+;; - Value
+;; - (-> TrampolineResult)
+
+;; TrampolineResult -> Value
+(define (trampoline next)
+  (if (procedure? next)
+      (trampoline (next))
+      next))
+
+;; Value Value Continuation -> (-> TrampolineResult)
+;; produce a thunk that applies v1 to v2 with continuation k
 ;; Effect: signal an error if v1 does not represent a function
 ;; Effect: signal an error in case of subsequent runtime error
-(define (apply/kra/kd v1 v2 k)
-  (type-case Value
+(define (apply/kra/kdt v1 v2 k)
+  (λ () (type-case Value
              v1
-             [funV (x body env) (interp/kra-env/kd body (extend-env env x v2) k)]
-             [else (error/311 'apply/kra "Bad function: ~a" v1)]))
+             [funV (x body env) (interp/kra-env/kdt body (extend-env env x v2) k)]
+             [else (error/311 'apply/kra "Bad function: ~a" v1)])))
 
-;; Continuation Value -> Value
+;; Continuation Value -> TrampolineResult
 (define (apply-k k v)
   (type-case Continuation k
     [empty-kont () v]
-    [add-k-left (k0 r env) (interp/kra-env/kd r env (add-k-right k0 v))]
+    [add-k-left (k0 r env) (interp/kra-env/kdt r env (add-k-right k0 v))]
     [add-k-right (k0 lv) (apply-k k0 (add/kra lv v))]
     [nought?-k (k0) (apply-k k0 (nought?/kra v))]
-    [ifb-k (k0 c a env) (if (value->bool v) (interp/kra-env/kd c env k0)
-                              (interp/kra-env/kd a env k0))]
-    [app-k-rator (k0 rand env) (interp/kra-env/kd rand env (app-k-rand k0 v))]
-    [app-k-rand (k0 vrator) (apply/kra/kd vrator v k0)]))
+    [ifb-k (k0 c a env) (if (value->bool v) (interp/kra-env/kdt c env k0)
+                              (interp/kra-env/kdt a env k0))]
+    [app-k-rator (k0 rand env) (interp/kra-env/kdt rand env (app-k-rand k0 v))]
+    [app-k-rand (k0 vrator) (apply/kra/kdt vrator v k0)]))
 
-
-;; Kont is (Value -> Value)
-;; KRA Env Kont -> Value
-;; produce the result of interpreting kra in environment env
+;; KRA Env Continuation -> (-> TrampolineResult)
+;; produce a thunk that interprets kra in environment env with continuation k
 ;; Effect: signal an error in case of runtime type mismatch
-(define (interp/kra-env/kd kra env k)
-  (type-case
+(define (interp/kra-env/kdt kra env k)
+  (λ () (type-case
    KRA
    kra
    [num (n) (apply-k k (numV n))]
-   [add (l r) (interp/kra-env/kd l env (add-k-left k r env))]
-   [nought? (e) (interp/kra-env/kd e env (nought?-k k))]
+   [add (l r) (interp/kra-env/kdt l env (add-k-left k r env))]
+   [nought? (e) (interp/kra-env/kdt e env (nought?-k k))]
    [bool (b) (apply-k k (boolV b))]
    [ifB
     (p c a)
-    (interp/kra-env/kd p
+    (interp/kra-env/kdt p
                       env
                       (ifb-k k c a env))]
    [id (x) (apply-k k (id/kra x env))]
    [fixFun (f x body) (apply-k k (fixFun/kra f x body env))]
    [app
     (rator rand)
-    (interp/kra-env/kd rator
+    (interp/kra-env/kdt rator
                       env
-                      (app-k-rator k rand env))]))
+                      (app-k-rator k rand env))])))
 
 ;; KRA -> Value
 ;; interpret the given KRA expression
 ;; EFFECTS: Signals an error in case of runtime type error.
-(define (interp/kra/kd kra)
-  (interp/kra-env/kd kra empty-env (empty-kont))) ; stub for the examples
+(define (interp/kra/kdt kra)
+  (trampoline (interp/kra-env/kdt kra empty-env (empty-kont)))) ; stub for the examples
 
-(check-equal? (interp/kra/kd (with '*
+(check-equal? (interp/kra/kdt (with '*
                                   (fixFun 'mult
                                           'lhs
                                           (fun 'rhs
@@ -472,7 +480,7 @@
 ;; produce the result of interpreting the KRAken program in input
 ;; EFFECT: signals an error if interpretation signals a runtime error.
 (define (interp-sexp pgm)
-  (interp/kra/kd (parse/kra pgm)))
+  (interp/kra/kdt (parse/kra pgm)))
 
 (check-equal? (interp-sexp '{with {f {fixFun x {y} {ifB {nought? y} 0 {+ y {x {+ y -1}}}}}} {f 5}})
               (numV 15))
@@ -491,14 +499,14 @@
 ;; produce the result of interpreting the KRAken program in input
 ;; Effect: signals an error if interpretation signals a runtime error.
 (define (interp-string pgm)
-  (interp/kra/kd (parse/kra (read-from-string pgm))))
+  (interp/kra/kdt (parse/kra (read-from-string pgm))))
 
 ;; String -> Value
 ;; produce the result of interpreting the KRAken program from the file fname
 ;; Effect: signals an error if no file fname contains a KRAken representation
 ;; Effect: signals an error if interpretation signals a runtime error.
 (define (interp-file fname)
-  (interp/kra/kd (parse/kra (read-from-file fname))))
+  (interp/kra/kdt (parse/kra (read-from-file fname))))
 
 (check-equal? (with-temporary-data-file "{+ 3 7}\n" (lambda (fname) (interp-file fname))) (numV 10))
 
