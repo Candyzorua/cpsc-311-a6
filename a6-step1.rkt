@@ -10,14 +10,14 @@
 ;; Assignment 6: Snappy Languages on Crappy Runtimes
 
 ;; Student 1;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; Name:
-;; Student Number:
-;; CWL:
+;; Name: Jiaying Ong
+;; Student Number: 83656967
+;; CWL: jong01
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Student 2;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; Name:
-;; Student Number:
-;; CWL:
+;; Name: Peter Gu
+;; Student Number: 62622386
+;; CWL: pgu04
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 ;; KRAken: a language with Konditionals, Recursion, and Arithmetic
