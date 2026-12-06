@@ -121,7 +121,8 @@
 
 (define-type Thunk
   [interp-thunk (kra KRA?) (env Env?) (k Continuation?)]
-  [apply-thunk (v1 Value?) (v2 Value?) (k Continuation?)]) 
+  [apply-thunk (v1 Value?) (v2 Value?) (k Continuation?)]
+  [continue-thunk (k Continuation?) (v Value?)])
 
 ;; Syntactic sugars
 (define (andB expr1 expr2)
@@ -320,46 +321,34 @@
 (define (id/kra x env)
   (lookup-env env x))
 
-;; Continuation Value -> TrampolineResult
-(define (apply-k k v)
-  (type-case Continuation k
-    [empty-kont () v]
-    [add-k-left (k0 r env) (interp/kra-env/kdtd r env (add-k-right k0 v))]
-    [add-k-right (k0 lv) (apply-k k0 (add/kra lv v))]
-    [nought?-k (k0) (apply-k k0 (nought?/kra v))]
-    [ifb-k (k0 c a env) (if (value->bool v) (interp/kra-env/kdtd c env k0)
-                              (interp/kra-env/kdtd a env k0))]
-    [app-k-rator (k0 rand env) (interp/kra-env/kdtd rand env (app-k-rand k0 v))]
-    [app-k-rand (k0 vrator) (apply/kra/kdtd vrator v k0)]))
-
 ;; Thunk -> TrampolineResult
 ;; execute one thunk, producing another thunk or the final value
 ;; Effect: signal an error in case of runtime type mismatch
 (define (execute-thunk thunk)
   (type-case Thunk thunk
-    [interp-thunk (kra env k) (type-case
-   KRA
-   kra
-   [num (n) (apply-k k (numV n))]
-   [add (l r) (interp/kra-env/kdtd l env (add-k-left k r env))]
-   [nought? (e) (interp/kra-env/kdtd e env (nought?-k k))]
-   [bool (b) (apply-k k (boolV b))]
-   [ifB
-    (p c a)
-    (interp/kra-env/kdtd p
-                      env
-                      (ifb-k k c a env))]
-   [id (x) (apply-k k (id/kra x env))]
-   [fixFun (f x body) (apply-k k (fixFun/kra f x body env))]
-   [app
-    (rator rand)
-    (interp/kra-env/kdtd rator
-                      env
-                      (app-k-rator k rand env))])]
-    [apply-thunk (v1 v2 k) (type-case Value
-             v1
-             [funV (x body env) (interp/kra-env/kdtd body (extend-env env x v2) k)]
-             [else (error/311 'apply/kra "Bad function: ~a" v1)])]))
+    [interp-thunk (kra env k)
+     (type-case KRA kra
+       [num (n) (continue-thunk k (numV n))]
+       [add (l r) (interp-thunk l env (add-k-left k r env))]
+       [nought? (e) (interp-thunk e env (nought?-k k))]
+       [bool (b) (continue-thunk k (boolV b))]
+       [ifB (p c a) (interp-thunk p env (ifb-k k c a env))]
+       [id (x) (continue-thunk k (id/kra x env))]
+       [fixFun (f x body) (continue-thunk k (fixFun/kra f x body env))]
+       [app (rator rand) (interp-thunk rator env (app-k-rator k rand env))])]
+    [apply-thunk (v1 v2 k)
+     (type-case Value v1
+       [funV (x body env) (interp-thunk body (extend-env env x v2) k)]
+       [else (error/311 'apply/kra "Bad function: ~a" v1)])]
+    [continue-thunk (k v)
+     (type-case Continuation k
+       [empty-kont () v]
+       [add-k-left (k0 r env) (interp-thunk r env (add-k-right k0 v))]
+       [add-k-right (k0 lv) (continue-thunk k0 (add/kra lv v))]
+       [nought?-k (k0) (continue-thunk k0 (nought?/kra v))]
+       [ifb-k (k0 c a env) (interp-thunk (if (value->bool v) c a) env k0)]
+       [app-k-rator (k0 rand env) (interp-thunk rand env (app-k-rand k0 v))]
+       [app-k-rand (k0 vrator) (apply-thunk vrator v k0)])]))
 
 ;; TrampolineResult is one of:
 ;; - Value
@@ -371,21 +360,11 @@
       (trampoline (execute-thunk next))
       next))
 
-;; Value Value Continuation -> Thunk
-;; construct a thunk for applying v1 to v2 with continuation k
-(define (apply/kra/kdtd v1 v2 k)
-  (apply-thunk v1 v2 k))
-  
-;; KRA Env Continuation -> Thunk
-;; construct a thunk for interpreting kra in environment env with continuation k
-(define (interp/kra-env/kdtd kra env k)
-  (interp-thunk kra env k))
-
 ;; KRA -> Value
 ;; interpret the given KRA expression
 ;; EFFECTS: Signals an error in case of runtime type error.
 (define (interp/kra/kdtd kra)
-  (trampoline (interp/kra-env/kdtd kra empty-env (empty-kont)))) ; stub for the examples
+  (trampoline (interp-thunk kra empty-env (empty-kont))))
 
 (check-equal? (interp/kra/kdtd (with '*
                                   (fixFun 'mult
