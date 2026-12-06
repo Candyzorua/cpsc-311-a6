@@ -336,17 +336,19 @@
              [funV (x body env) (interp/kra-env/kdt body (extend-env env x v2) k)]
              [else (error/311 'apply/kra "Bad function: ~a" v1)])))
 
-;; Continuation Value -> TrampolineResult
+;; Continuation Value -> (-> TrampolineResult)
+;; produce a thunk that applies continuation k to v
 (define (apply-k k v)
-  (type-case Continuation k
-    [empty-kont () v]
-    [add-k-left (k0 r env) (interp/kra-env/kdt r env (add-k-right k0 v))]
-    [add-k-right (k0 lv) (apply-k k0 (add/kra lv v))]
-    [nought?-k (k0) (apply-k k0 (nought?/kra v))]
-    [ifb-k (k0 c a env) (if (value->bool v) (interp/kra-env/kdt c env k0)
-                              (interp/kra-env/kdt a env k0))]
-    [app-k-rator (k0 rand env) (interp/kra-env/kdt rand env (app-k-rand k0 v))]
-    [app-k-rand (k0 vrator) (apply/kra/kdt vrator v k0)]))
+  (λ ()
+    (type-case Continuation k
+      [empty-kont () v]
+      [add-k-left (k0 r env) (interp/kra-env/kdt r env (add-k-right k0 v))]
+      [add-k-right (k0 lv) (apply-k k0 (add/kra lv v))]
+      [nought?-k (k0) (apply-k k0 (nought?/kra v))]
+      [ifb-k (k0 c a env)
+       (interp/kra-env/kdt (if (value->bool v) c a) env k0)]
+      [app-k-rator (k0 rand env) (interp/kra-env/kdt rand env (app-k-rand k0 v))]
+      [app-k-rand (k0 vrator) (apply/kra/kdt vrator v k0)])))
 
 ;; KRA Env Continuation -> (-> TrampolineResult)
 ;; produce a thunk that interprets kra in environment env with continuation k
